@@ -414,7 +414,7 @@ export class World {
    */
   dig(index: number, steps: number): void {
     const grid = this.grid, wide = grid.nx * SUB;
-    grid.dug ??= new Uint8Array(wide * grid.ny * SUB);
+    grid.dug ??= new Uint16Array(wide * grid.ny * SUB);
     grid.dug[index] = steps;
     this.worker?.postMessage({ dig: [index, steps] });
     const bx = index % wide, by = Math.floor(index / wide);

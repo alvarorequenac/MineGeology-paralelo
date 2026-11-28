@@ -30,7 +30,7 @@ import { COVER } from "./world/blocks";
 import { loadIndex, renderPicker } from "./ui/picker";
 import { hasSavedAvatar, loadAvatar } from "./state/avatar";
 import { AvatarView } from "./ui/avatarView";
-import { MAX_DIG_STEPS, SUB, blockIndex, buildGrid, heightAt } from "./world/blocks";
+import { DIG_STEPS_LIMIT, SUB, blockIndex, buildGrid, canDigDeeper, grassPatches, heightAt } from "./world/blocks";
 import { SPYGLASS_DEFAULT, World } from "./world/world";
 import { WATER_EARSHOT_M, distanceToWater } from "./world/rivers";
 
@@ -38,8 +38,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const overlay = $("overlay"), overlayTitle = $("overlay-title"), overlayText = $("overlay-text");
 const overlayButton = $<HTMLButtonElement>("overlay-button"), overlaySecond = $<HTMLButtonElement>("overlay-second");
 const WINDS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-/** How far from the student's feet the hammer reaches, metres on the ground. */
-const HAMMER_REACH_M = 7;
+/** How far the hammer reaches from the middle of the student's body, metres in a straight line: on foot or flying. */
+const HAMMER_REACH_M = 8;
 
 interface Choice {
   label: string;
@@ -155,14 +155,16 @@ async function start(): Promise<void> {
   const truth = truthFor(bakedTruth, difficulty);
   const trueMap = bakedTruth && lensUnderCover(difficulty) ? expandTruthMap(bakedTruth, baked.manifest) : null;
   const grid = buildGrid(scenario);
+  // At medium, some sectors of soil are drawn as bright green grass.
+  if (difficulty === "medium") grid.grass = grassPatches(grid);
   const canvas = $<HTMLCanvasElement>("view");
   const world = new World(canvas);
   // One object for the whole attempt; "start over" refills it rather than replacing it.
   const state: GameState = saved ?? newGame(scenario, grid, undefined, fresh?.mode, difficulty);
   // The blocks broken with the hammer in this attempt, before the world is meshed.
   if (state.dug?.length) {
-    grid.dug = new Uint8Array(grid.nx * grid.ny * SUB * SUB);
-    for (let i = 0; i + 1 < state.dug.length; i += 2) if (state.dug[i]! < grid.dug.length) grid.dug[state.dug[i]!] = Math.min(state.dug[i + 1]!, MAX_DIG_STEPS);
+    grid.dug = new Uint16Array(grid.nx * grid.ny * SUB * SUB);
+    for (let i = 0; i + 1 < state.dug.length; i += 2) if (state.dug[i]! < grid.dug.length) grid.dug[state.dug[i]!] = Math.min(state.dug[i + 1]!, DIG_STEPS_LIMIT);
   }
   const field: Field = { scenario, state, truth, assetUrl: (path) => `./${folder}/${path}` };
   const controls = new Controls(canvas, $("pad-move"), $("pad-look"));
@@ -318,19 +320,22 @@ async function start(): Promise<void> {
     const r = world.screenRay(sx, sy);
     const hit = rayHit(grid, r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, 80);
     if (!hit) return false;
-    if (state.flight.height >= 3) return explain && (toast("Aterriza para martillar la roca: desde el aire no se alcanza."), true);
-    if (Math.hypot(hit.x - state.walker.x, hit.y - state.walker.y) > HAMMER_REACH_M)
-      return explain && (toast("Demasiado lejos: acércate a la roca para martillarla."), true);
+    // Flying too: what counts is how far the rock is from the body, not whether the feet are on the ground.
+    const body = heightAt(grid, state.walker.x, state.walker.y) + state.flight.height + EYE_HEIGHT / 2;
+    if (Math.hypot(hit.x - state.walker.x, hit.y - state.walker.y, hit.z - body) > HAMMER_REACH_M)
+      return explain && (toast(state.flight.height >= 3 ? "Demasiado lejos: baja o acércate volando a la roca para martillarla." : "Demasiado lejos: acércate a la roca para martillarla."), true);
+    // Water cannot be broken: the streams and rivers keep their beds.
+    if (grid.river?.[hit.ix + grid.nx * hit.iy]) return toast("Eso es agua: no se puede picar. Martilla la roca o el suelo de la orilla."), true;
     const rock = rockAt(hit.ix, hit.iy);
     const broke = breakBlock(hit.x, hit.y);
+    const bottom = "Llegaste a la base del modelo: no se puede picar más hondo.";
     const buried = !rock && lensUnderCover(difficulty) ? underCover((hit.ix + 0.5) * grid.cell, (hit.iy + 0.5) * grid.cell) : null;
     if (!rock && !buried) {
-      if (broke) {
-        world.swing();
-        world.chips(`#${grid.coverColours[grid.cover[hit.ix + grid.nx * hit.iy]!]!.toString(16).padStart(6, "0")}`, hit);
-        sound.hammer();
-      }
-      return (explain || broke) && (toast(broke ? "Rompiste un bloque de suelo: no es roca. Para la lupa, martilla un afloramiento o roca suelta." : "Aquí hay suelo o vegetación, no roca: toca un afloramiento o roca suelta cercana."), true);
+      if (!broke) return toast(bottom), true;
+      world.swing();
+      world.chips(`#${grid.coverColours[grid.cover[hit.ix + grid.nx * hit.iy]!]!.toString(16).padStart(6, "0")}`, hit);
+      sound.hammer();
+      return toast("Rompiste un bloque de suelo: no es roca. Para la lupa, martilla un afloramiento o roca suelta."), true;
     }
     const outcrop = rock && "outcrop" in rock ? rock.outcrop : -1;
     const key = outcrop >= 0 ? `o${outcrop}` : `${hit.ix},${hit.iy}`;
@@ -342,6 +347,7 @@ async function start(): Promise<void> {
     world.swing();
     world.chips(unit?.colour ?? "#8d8d86", hit);
     sound.hammer();
+    if (!broke) toast(bottom);
     hammered = { key, outcrop, x: (hit.ix + 0.5) * grid.cell, y: (hit.iy + 0.5) * grid.cell, standX: state.walker.x, standY: state.walker.y, until: now + 12000, fault: !!rock && "fault" in rock && rock.fault, buried: !!buried };
     const w = window.innerWidth, h = window.innerHeight;
     lupaButton.style.left = `${Math.min(Math.max(sx, 70), w - 70)}px`;
@@ -351,13 +357,13 @@ async function start(): Promise<void> {
     return true;
   };
   /**
-   * As in a block game, each blow breaks the block struck: it drops one terrain step, down to MAX_DIG_STEPS.
+   * As in a block game, each blow breaks the block struck: it drops one terrain step, down to the model's base.
    * Returns false where it cannot go deeper.
    */
   function breakBlock(x: number, y: number): boolean {
-    const { index } = blockIndex(grid, x, y);
+    const { bx, by, index } = blockIndex(grid, x, y);
     const steps = grid.dug?.[index] ?? 0;
-    if (steps >= MAX_DIG_STEPS) return false;
+    if (!canDigDeeper(grid, bx, by)) return false;
     world.dig(index, steps + 1);
     const dug = (state.dug ??= []);
     const at = dug.findIndex((v, i) => i % 2 === 0 && v === index);

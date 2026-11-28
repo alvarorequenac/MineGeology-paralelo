@@ -57,13 +57,50 @@ export interface Grid {
    * Blocks broken with the hammer, as in a block game: how many steps each near block (SUB x SUB per cell,
    * index bx + nx * SUB * by) has been lowered. Absent until the first one is broken.
    */
-  dug?: Uint8Array;
+  dug?: Uint16Array;
+  /** Elevation of the model's base, metres: blocks can be broken down to it. Absent on hand-made grids. */
+  base?: number;
+  /**
+   * Medium difficulty only: the soil cells drawn as bright green grass, in patches. Only the look changes;
+   * the cover underneath is still soil.
+   */
+  grass?: Uint8Array;
   /** Water in each cell: 0 dry, 1 a stream, 2 a river (see rivers.ts). Absent on hand-made grids. */
   river?: RiverMask;
 }
 
-/** How many steps deep one block can be broken down. */
+/** How many steps deep one block can be broken down where the grid does not know the model's base. */
 export const MAX_DIG_STEPS = 4;
+/** The most steps a block can hold in Grid.dug. */
+export const DIG_STEPS_LIMIT = 65535;
+
+/** Whether near block (bx, by) can be broken one step deeper: down to the model's base, never through it. */
+export function canDigDeeper(grid: Grid, bx: number, by: number): boolean {
+  const steps = grid.dug?.[bx + grid.nx * SUB * by] ?? 0;
+  if (steps >= DIG_STEPS_LIMIT) return false;
+  if (grid.base === undefined) return steps < MAX_DIG_STEPS;
+  return blockHeight(grid, bx, by, SUB) - STEP_M >= grid.base - 1e-6;
+}
+
+/** Bright green of the grass patches, by environment. */
+export const GRASS_COLOUR: Record<Environment, number> = { temperate: 0x5cc72e, desert: 0x7acb34, forest: 0x4fbf2a };
+
+/** Grass in some sectors of soil: patches of about 8 to 16 cells, with ragged edges. */
+export function grassPatches(grid: Pick<Grid, "nx" | "ny" | "cover" | "river">): Uint8Array {
+  const { nx, ny } = grid;
+  const grass = new Uint8Array(nx * ny);
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const i = ix + nx * iy;
+      if (grid.cover[i] !== COVER.soil || grid.river?.[i]) continue;
+      const size = 8 + Math.floor(8 * cellHash(Math.floor(ix / 32), Math.floor(iy / 32), 43));
+      const sector = cellHash(Math.floor(ix / size), Math.floor(iy / size), 44) < 0.4;
+      const edge = cellHash(Math.floor(ix / 2), Math.floor(iy / 2), 45) < 0.8;
+      if (sector && edge) grass[i] = 1;
+    }
+  }
+  return grass;
+}
 
 /** Index of the near block under model point x, y (metres from the south-west corner). */
 export function blockIndex(grid: Grid, x: number, y: number): { bx: number; by: number; index: number } {
@@ -154,6 +191,7 @@ export function buildGrid(scenario: Scenario): Grid {
     coverColours,
     dirtColour: ENVIRONMENT_LOOK[scenario.manifest.environment ?? "temperate"].dirt,
     environment,
+    base: scenario.manifest.grid.origin.elevation,
     river: riverMask({ nx, ny, cell: cell_size_m.x, elevation, environment }),
   };
 }

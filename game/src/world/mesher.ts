@@ -1,7 +1,7 @@
 // Turns one chunk of the heightfield into triangles. Pure: it runs in a worker and in tests.
 // World axes follow three.js: x east, y up, z south (so north is -z).
 
-import { COVER, COVER_COLOURS, COVER_PATTERNS, DIRT_COLOUR, type Grid, UNKNOWN_ROCK_COLOUR, WATER_COLOUR, blockHeight, cellHash } from "./blocks";
+import { COVER, COVER_COLOURS, COVER_PATTERNS, DIRT_COLOUR, GRASS_COLOUR, type Grid, UNKNOWN_ROCK_COLOUR, WATER_COLOUR, blockHeight, cellHash } from "./blocks";
 import { PATTERN } from "./rockPattern";
 import { treeAt } from "./treeplaces";
 
@@ -74,6 +74,7 @@ export function mix(a: number, b: number): number {
 export function topPattern(grid: Grid, ix: number, iy: number): number {
   const i = ix + grid.nx * iy;
   const cover = grid.cover[i]!;
+  if (grid.grass?.[i]) return COVER_PATTERNS[COVER.vegetation]!;
   if (cover !== COVER.rock) return COVER_PATTERNS[cover] ?? 0;
   const unit = grid.rock[i]!;
   return unit >= 0 ? (grid.unitPatterns?.[unit] ?? 0) : COVER_PATTERNS[COVER.scree]!;
@@ -83,6 +84,7 @@ export function topColour(grid: Grid, ix: number, iy: number): number {
   const i = ix + grid.nx * iy;
   const stain = grid.stain?.[i] ?? -1;
   if (stain >= 0) return stain;
+  if (grid.grass?.[i]) return GRASS_COLOUR[grid.environment ?? "temperate"];
   const cover = grid.cover[i]!;
   const colours = grid.coverColours ?? COVER_COLOURS;
   if (cover !== COVER.rock) return colours[cover] ?? colours[COVER.soil]!;

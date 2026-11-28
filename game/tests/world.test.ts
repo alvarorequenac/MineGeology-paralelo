@@ -9,7 +9,7 @@ import type { Scenario } from "../src/format/types";
 import { apparentDip, poleFromStrikeDip } from "../src/orientation";
 import { newGame, startPosition } from "../src/state/state";
 import { BED_SPACING_M, beddingSegments, planeTraces } from "../src/world/bedding";
-import { COVER, COVER_COLOURS, type Grid, STEP_M, SUB, blockHeight, blockIndex, buildGrid, heightAt } from "../src/world/blocks";
+import { COVER, COVER_COLOURS, GRASS_COLOUR, type Grid, MAX_DIG_STEPS, STEP_M, SUB, blockHeight, blockIndex, buildGrid, canDigDeeper, grassPatches, heightAt } from "../src/world/blocks";
 import { CHUNK, buildChunk } from "../src/world/mesher";
 
 const TOY = fileURLToPath(new URL("../../format/examples/toy/", import.meta.url));
@@ -258,7 +258,7 @@ describe("blocks broken with the hammer", () => {
     const { bx, by, index } = blockIndex(grid, 23, 17);
     expect([bx, by]).toEqual([Math.floor(23 / (grid.cell / SUB)), Math.floor(17 / (grid.cell / SUB))]);
     const before = blockHeight(grid, bx, by, SUB), ground = heightAt(grid, 23, 17);
-    grid.dug = new Uint8Array(grid.nx * grid.ny * SUB * SUB);
+    grid.dug = new Uint16Array(grid.nx * grid.ny * SUB * SUB);
     grid.dug[index] = 2;
     expect(blockHeight(grid, bx, by, SUB)).toBeCloseTo(before - 2 * STEP_M);
     expect(heightAt(grid, 23, 17)).toBeCloseTo(ground - 2 * STEP_M); // the student can step down into the hole
@@ -269,3 +269,47 @@ describe("blocks broken with the hammer", () => {
     expect(chunk.indices.length).toBeGreaterThan(flat.indices.length); // the walls of the hole
   });
 });
+
+describe("digging down to the model's base", () => {
+  it("lets a block be broken step by step until the next step would go through the base", () => {
+    const grid = flatGrid();
+    const { bx, by, index } = blockIndex(grid, 23, 17);
+    const top = blockHeight(grid, bx, by, SUB);
+    grid.base = top - 10 * STEP_M;
+    grid.dug = new Uint16Array(grid.nx * grid.ny * SUB * SUB);
+    let steps = 0;
+    while (canDigDeeper(grid, bx, by)) grid.dug[index] = ++steps;
+    expect(steps).toBe(10);
+    expect(blockHeight(grid, bx, by, SUB)).toBeCloseTo(grid.base);
+  });
+
+  it("keeps the old shallow limit on grids that do not know their base", () => {
+    const grid = flatGrid();
+    const { bx, by, index } = blockIndex(grid, 23, 17);
+    grid.dug = new Uint16Array(grid.nx * grid.ny * SUB * SUB);
+    grid.dug[index] = MAX_DIG_STEPS;
+    expect(canDigDeeper(grid, bx, by)).toBe(false);
+  });
+});
+
+describe("grass at medium", () => {
+  it("covers some sectors of soil, never rock or water, in a bright green", () => {
+    const nx = 128, ny = 128;
+    const cover = new Uint8Array(nx * ny).fill(COVER.soil);
+    for (let i = 0; i < nx * ny; i += 3) cover[i] = COVER.rock;
+    const river = new Uint8Array(nx * ny);
+    river[5 + nx * 5] = 1;
+    const grass = grassPatches({ nx, ny, cover, river });
+    let soil = 0, green = 0;
+    for (let i = 0; i < nx * ny; i++) {
+      if (grass[i]) expect(cover[i]).toBe(COVER.soil);
+      if (cover[i] === COVER.soil) ((soil += 1), (green += grass[i]!));
+    }
+    expect(green / soil).toBeGreaterThan(0.1);
+    expect(green / soil).toBeLessThan(0.7);
+    expect(grass[5 + nx * 5]).toBe(0);
+    const g = GRASS_COLOUR.temperate;
+    expect((g >> 8) & 255).toBeGreaterThan(Math.max((g >> 16) & 255, g & 255) + 80); // a vivid green
+  });
+});
+

@@ -7,7 +7,7 @@ says to go closer. On narrow screens the toolbar buttons are 40 px, so that elev
 
 ## Hammer blows break blocks
 As in a block game, each blow of the hammer breaks the near block struck (5 × 5 m, one terrain step of 2.5 m):
-it drops one step, down to four steps (`MAX_DIG_STEPS`). The student can walk down into the hole.
+it drops one step, down to the base of the model (see `deep-digging-grass.md`). The student can walk down into the hole.
 - `Grid.dug` holds how many steps each near block has been lowered. `blockHeight` subtracts it for the near level
   of detail only, so far away the land keeps its shape. `heightAt`, aiming and walking follow the broken blocks.
 - The mesh worker keeps its own copy, updated block by block. Only the chunks the block touches are meshed again.

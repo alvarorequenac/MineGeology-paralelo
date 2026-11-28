@@ -2,7 +2,7 @@
 
 ## What was built
 
-- **Hammer anywhere.** A tap on the 3D view (touch), a click (mouse free), or a click with the mouse captured (at the crosshair) swings the hammer at the ground under that point, with chips flying from where it strikes. It works only on rock within 7 m of the student's feet and on the ground (not flying). Otherwise a short message says why: too far, land first, or soil and vegetation rather than rock. A free-mouse click that cannot hammer captures the mouse, as before. The hammer no longer swings by itself when pointing at rock.
+- **Hammer anywhere.** A tap on the 3D view (touch), a click (mouse free), or a click with the mouse captured (at the crosshair) swings the hammer at the ground under that point, with chips flying from where it strikes. It works on rock within reach (see `deep-digging-grass.md`: 8 m from the middle of the body, also flying). Otherwise a short message says why: too far, land first, or soil and vegetation rather than rock. A free-mouse click that cannot hammer captures the mouse, as before. The hammer no longer swings by itself when pointing at rock.
 - **"Ver con lupa".** After a blow a button appears where the hammer struck (E does the same; with the mouse captured, hammering the same rock again also opens it). It lasts 12 s or until the student walks away.
   - Outcrop: opens the station panel with the hand-lens description already written in the notebook.
   - Loose weathered rock or scree: opens the rock card with a partial description of the rock nearby.

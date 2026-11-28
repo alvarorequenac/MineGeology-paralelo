@@ -12,7 +12,7 @@ self.onmessage = (event: MessageEvent<{ grid?: Grid; dig?: [number, number]; cle
   }
   // A block broken with the hammer, or all of them mended for a new attempt: the worker keeps its own copy.
   if (event.data.dig && grid) {
-    grid.dug ??= new Uint8Array(grid.nx * grid.ny * SUB * SUB);
+    grid.dug ??= new Uint16Array(grid.nx * grid.ny * SUB * SUB);
     grid.dug[event.data.dig[0]] = event.data.dig[1];
     return;
   }
