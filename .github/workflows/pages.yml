@@ -5,7 +5,7 @@ name: Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, alvarorequenac-rama-paralela]
     paths: ["game/**", "baked/**", "format/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
