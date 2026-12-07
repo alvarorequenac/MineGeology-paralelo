@@ -5,7 +5,7 @@ import { buildChunk } from "./mesher";
 
 let grid: Grid | null = null;
 
-self.onmessage = (event: MessageEvent<{ grid?: Grid; dig?: [number, number]; clearDigs?: boolean; cx?: number; cy?: number; sub?: number }>) => {
+self.onmessage = (event: MessageEvent<{ grid?: Grid; dig?: [number, number]; flood?: [number, number][]; carved?: number[]; clearDigs?: boolean; cx?: number; cy?: number; sub?: number; seq?: number }>) => {
   if (event.data.grid) {
     grid = event.data.grid;
     return;
@@ -16,15 +16,25 @@ self.onmessage = (event: MessageEvent<{ grid?: Grid; dig?: [number, number]; cle
     grid.dug[event.data.dig[0]] = event.data.dig[1];
     return;
   }
+  if (event.data.flood && grid) {
+    grid.flood = new Map(event.data.flood);
+    return;
+  }
+  if (event.data.carved && grid) {
+    grid.carved = new Set(event.data.carved);
+    return;
+  }
   if (event.data.clearDigs && grid) {
     grid.dug = undefined;
+    grid.carved = undefined;
+    grid.flood = undefined;
     return;
   }
   if (!grid) return;
-  const { cx, cy, sub } = event.data as { cx: number; cy: number; sub: number };
+  const { cx, cy, sub, seq } = event.data as { cx: number; cy: number; sub: number; seq?: number };
   const mesh = buildChunk(grid, cx, cy, sub);
   (self as unknown as Worker).postMessage(
-    { cx, cy, sub, mesh },
+    { cx, cy, sub, seq, mesh },
     [mesh.positions.buffer, mesh.normals.buffer, mesh.colours.buffer, mesh.patterns.buffer, mesh.indices.buffer],
   );
 };

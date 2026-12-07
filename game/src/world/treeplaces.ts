@@ -14,8 +14,16 @@ export function stand(ix: number, iy: number): Species {
 
 /** Whether a tree stands on this cell. The mesher reads it too, to shade the ground under the canopy. */
 export function treeAt(grid: Pick<Grid, "cover" | "nx" | "environment" | "river">, ix: number, iy: number): boolean {
-  if (grid.cover[ix + grid.nx * iy] !== COVER.vegetation || grid.river?.[ix + grid.nx * iy]) return false;
+  const i = ix + grid.nx * iy, cover = grid.cover[i];
+  if (grid.river?.[i]) return false;
+  // Trees along the streams: the bosque de galería of the quebradas, even in the desert (chañar, algarrobo).
+  const byWater = !!grid.river && [1, -1, grid.nx, -grid.nx].some((d) => grid.river![i + d]);
+  if (cover !== COVER.vegetation) {
+    if (cover !== COVER.soil && cover !== COVER.alluvium) return false;
+    const share = grid.environment === "desert" ? (byWater ? 0.22 : 0.004) : grid.environment === "temperate" ? (byWater ? 0.3 : cover === COVER.soil ? 0.045 : 0.02) : byWater ? 0.3 : 0.06;
+    return cellHash(ix, iy, 7) < share;
+  }
   if (grid.environment === "forest") return cellHash(ix, iy, 7) <= (stand(ix, iy) === "native" ? 0.6 : 0.82);
-  if (grid.environment === "temperate") return cellHash(ix, iy, 7) < 0.13;
-  return false;
+  if (grid.environment === "temperate") return cellHash(ix, iy, 7) < (byWater ? 0.45 : 0.28);
+  return byWater ? 0.3 > cellHash(ix, iy, 7) : false;
 }

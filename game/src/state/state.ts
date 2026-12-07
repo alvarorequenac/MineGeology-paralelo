@@ -1,5 +1,6 @@
 // The one state object of an attempt: where the student is, what time it is, and the field notebook.
 
+import { type Progress, emptyProgress } from "./progress";
 import type { Clock } from "../explore/clock";
 import type { Discovery } from "../explore/discovery";
 import type { Walker } from "../explore/movement";
@@ -10,6 +11,8 @@ import { type MapState, emptyMap } from "../interpret/mapdata";
 import { type SectionState, emptySection } from "../interpret/section";
 import { COVER, type Grid } from "../world/blocks";
 import type { Difficulty } from "./difficulty";
+import { type Survival, emptySurvival } from "./survival";
+import { type Hazards, emptyHazards } from "./hazards";
 
 /** Campaign: field days, slopes that cost time, limited samples. Free: no clock, no effort, lab results at once. */
 export type Mode = "campaign" | "free";
@@ -98,8 +101,18 @@ export interface GameState {
   column: ColumnState;
   /** Blocks broken with the hammer: pairs of near-block index and steps lowered (see Grid.dug). */
   dug?: number[];
+  /** Holes broken into walls of strong rock, below the tops of their columns (keys of Grid.carved). */
+  carved?: number[];
+  /** The way walked, model metres: x, y pairs every ROUTE_STEP_M or so (for the teacher's map). */
+  route?: number[];
+  /** Field points, rank and badges. */
+  progress?: Progress;
   /** Drill holes and the money spent on them (absent in saves from before drilling). */
   drill?: DrillState;
+  /** Experiencia Real only: stamina, fatigue and the rocks carried in the pack. */
+  survival?: Survival;
+  /** Experiencia Real only: weather, heat, falls and the gear of the day. */
+  hazards?: Hazards;
 }
 
 /** Camp: the valley-floor cell closest to the middle of the area, or the middle itself. */
@@ -119,7 +132,7 @@ export function startPosition(grid: Grid): { x: number; y: number } {
   return { x: (ix + 0.5) * grid.cell, y: (iy + 0.5) * grid.cell };
 }
 
-export function newGame(scenario: Scenario, grid: Grid, seed = Math.floor(Math.random() * 2 ** 32), mode: Mode = "campaign", difficulty: Difficulty = "hard"): GameState {
+export function newGame(scenario: Scenario, grid: Grid, seed = Math.floor(Math.random() * 2 ** 32), mode: Mode = "campaign", difficulty: Difficulty = "hard", real = false): GameState {
   const start = startPosition(grid);
   return {
     scenarioId: scenario.manifest.scenario_id,
@@ -139,7 +152,12 @@ export function newGame(scenario: Scenario, grid: Grid, seed = Math.floor(Math.r
     section: emptySection(),
     column: emptyColumn(),
     dug: [],
+    carved: [],
+    route: [],
+    progress: emptyProgress(),
     drill: emptyDrill(),
+    survival: real ? emptySurvival() : undefined,
+    hazards: real ? emptyHazards() : undefined,
   };
 }
 

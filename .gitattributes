@@ -1,0 +1,4 @@
+# Scenario data is checked byte-for-byte against the sha256 and size in each
+# manifest.json. Never let git convert their line endings.
+baked/** -text
+format/examples/** -text

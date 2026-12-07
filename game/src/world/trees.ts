@@ -10,7 +10,7 @@
 // full; farther away as a trunk and one crown box, so that tens of thousands of trees stay cheap.
 
 import * as THREE from "three";
-import { type Grid, cellHash, heightAt } from "./blocks";
+import { COVER, type Grid, SUB, blockIndex, cellHash, heightAt } from "./blocks";
 import { type Species, stand, treeAt } from "./treeplaces";
 
 export type { Species };
@@ -44,7 +44,8 @@ export function treeSpots(grid: Grid): TreeSpot[] {
     for (let ix = 0; ix < grid.nx; ix++) {
       if (!treeAt(grid, ix, iy)) continue;
       let species: Species;
-      if (grid.environment === "forest") {
+      if (grid.cover[ix + grid.nx * iy] !== COVER.vegetation) species = grid.environment === "forest" ? "native" : grid.environment === "temperate" && h(ix, iy, 40) < 0.4 ? "sclerophyll" : "espino"; // lone trees on open ground
+      else if (grid.environment === "forest") {
         species = stand(ix, iy);
         if (species === "native" && h(ix, iy, 40) < 0.2) species = "sclerophyll";
       } else species = h(ix, iy, 40) < 0.72 ? "sclerophyll" : "espino";
@@ -53,7 +54,8 @@ export function treeSpots(grid: Grid): TreeSpot[] {
       const jx = planted ? 0.5 + 0.08 * (h(ix, iy, 8) - 0.5) : 0.15 + 0.7 * h(ix, iy, 8);
       const jy = planted ? 0.5 + 0.08 * (h(ix, iy, 9) - 0.5) : 0.15 + 0.7 * h(ix, iy, 9);
       const x = (ix + jx) * grid.cell, y = (iy + jy) * grid.cell;
-      const range: Record<Species, [number, number]> = { pine: [17, 24], eucalyptus: [21, 29], native: [11, 18], sclerophyll: [5.5, 9.5], espino: [3, 5] };
+      // Chilean trees are big: even the espino stands well above the figure, and the planted pines tower.
+      const range: Record<Species, [number, number]> = { pine: [28, 40], eucalyptus: [32, 47], native: [18, 28], sclerophyll: [10, 15], espino: [7, 10.5] };
       const [lo, hi] = range[species];
       const r = h(ix, iy, 10);
       const lean = planted ? 0.03 : species === "espino" ? 0.12 : 0.08;
@@ -189,6 +191,12 @@ function simple(): THREE.BufferGeometry {
   ]);
 }
 
+/** The colour of a tree's leaves, for the leaves that fall when it is broken. */
+export function leafColour(s: TreeSpot): THREE.Color {
+  const c = new THREE.Color(FAR[s.species].colour);
+  return c.setRGB(c.r * s.tint[0], c.g * s.tint[1], c.b * s.tint[2]);
+}
+
 /** Crown width over height, and the colour of a distant crown, by species. */
 const FAR: Record<Species, { width: number; colour: number }> = {
   pine: { width: 0.26, colour: 0x2f4c32 },
@@ -227,10 +235,18 @@ export class Forest {
   private readonly near = new Map<Species, THREE.InstancedMesh>();
   private readonly farMatrices: THREE.Matrix4[] = [];
   private readonly nearSet = new Set<number>();
+  /** Trees whose ground was broken: gone (the world breaks them up into falling leaves and wood, see World.dig). */
+  private readonly hidden = new Set<number>();
   private last: { x: number; y: number } | null = null;
   private static readonly ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  constructor(readonly spots: TreeSpot[]) {
+  constructor(readonly spots: TreeSpot[], grid?: Grid) {
+    // A block already broken under a tree in the saved attempt: the tree is gone before it is drawn.
+    if (grid?.dug) {
+      spots.forEach((s, i) => {
+        if ((grid.dug![blockIndex(grid, s.x, s.y).index] ?? 0) > 0) this.hidden.add(i);
+      });
+    }
     const material = swayingMaterial(this.time);
     this.far = new THREE.InstancedMesh(simple(), material, Math.max(spots.length, 1));
     this.far.count = spots.length;
@@ -239,7 +255,7 @@ export class Forest {
       const w = FAR[s.species].width * s.height;
       m.compose(new THREE.Vector3(s.x, s.z, -s.y), q.setFromEuler(e.set(s.leanX, s.turn, s.leanZ)), new THREE.Vector3(w, s.height, w));
       this.farMatrices.push(m.clone());
-      this.far.setMatrixAt(i, m);
+      this.far.setMatrixAt(i, this.hidden.has(i) ? Forest.ZERO : m);
       colour.setHex(FAR[s.species].colour);
       this.far.setColorAt(i, colour.setRGB(colour.r * s.tint[0], colour.g * s.tint[1], colour.b * s.tint[2]));
     });
@@ -256,6 +272,46 @@ export class Forest {
     this.far.frustumCulled = false;
   }
 
+  /**
+   * The trees standing on a broken block (index as in Grid.dug), or with their trunk on its edge: they lose
+   * their ground and are taken away. Returns them, so that the world can break them up where they stood.
+   */
+  breakBlock(grid: Grid, index: number): TreeSpot[] {
+    const size = grid.cell / SUB, wide = grid.nx * SUB;
+    const bx = index % wide, by = Math.floor(index / wide);
+    const x0 = bx * size, y0 = by * size, edge = 0.8;
+    const gone: TreeSpot[] = [];
+    this.spots.forEach((s, i) => {
+      if (this.hidden.has(i)) return;
+      if (s.x < x0 - edge || s.x > x0 + size + edge || s.y < y0 - edge || s.y > y0 + size + edge) return;
+      this.hidden.add(i);
+      this.far.setMatrixAt(i, Forest.ZERO);
+      this.nearSet.delete(i);
+      gone.push(s);
+    });
+    if (!gone.length) return gone;
+    this.far.instanceMatrix.needsUpdate = true;
+    const at = this.last;
+    this.last = null;
+    if (at) this.update(at.x, at.y);
+    return gone;
+  }
+
+  /** Puts every broken tree back, for a new attempt. */
+  mend(): void {
+    if (!this.hidden.size) return;
+    // Restore the far copies, which breakNear had shrunk to nothing, before update sorts near from far again.
+    for (const i of this.hidden) {
+      this.far.setMatrixAt(i, this.farMatrices[i]!);
+      this.nearSet.delete(i);
+    }
+    this.hidden.clear();
+    this.far.instanceMatrix.needsUpdate = true;
+    const at = this.last;
+    this.last = null;
+    if (at) this.update(at.x, at.y);
+  }
+
   /** How many trees are drawn in full now. */
   get nearCount(): number {
     return this.nearSet.size;
@@ -269,6 +325,13 @@ export class Forest {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), colour = new THREE.Color();
     const r2 = NEAR_TREES_M * NEAR_TREES_M;
     this.spots.forEach((s, i) => {
+      if (this.hidden.has(i)) {
+        if (this.nearSet.has(i)) {
+          this.nearSet.delete(i);
+          this.far.setMatrixAt(i, Forest.ZERO);
+        }
+        return;
+      }
       const near = (s.x - x) ** 2 + (s.y - y) ** 2 < r2;
       if (near !== this.nearSet.has(i)) {
         this.far.setMatrixAt(i, near ? Forest.ZERO : this.farMatrices[i]!);

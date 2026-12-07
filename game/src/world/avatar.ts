@@ -14,6 +14,8 @@ export interface AvatarModel {
   armR: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
+  /** The hammer in the right hand, turning on its shaft to put the pick or the face ahead. */
+  tool: THREE.Group;
 }
 
 /** A box of the figure, `kind` its surface: the texture repeats about every 25 cm of cloth, or once on small parts. */
@@ -243,7 +245,10 @@ export function buildAvatar(a: Avatar): AvatarModel {
   grip.position.set(0, -0.6, -0.02);
   grip.rotation.x = -Math.PI / 2.4; // the hammer points forward, ready
   fistParts(grip, skin, 1.3);
-  hammerParts(grip, a.hammer, 1.25);
+  const tool = new THREE.Group();
+  tool.rotation.y = -Math.PI / 2; // the pick ahead, down towards the ground the student walks over
+  hammerParts(tool, a.hammer, 1.25);
+  grip.add(tool);
   armR.add(grip);
 
   // Head, face and hair.
@@ -273,7 +278,7 @@ export function buildAvatar(a: Avatar): AvatarModel {
     box(group, 0.33, 0.1, 0.33, hatColour, 0, 1.87, 0, "cloth");
     box(group, 0.3, 0.025, 0.17, hatColour, 0, 1.83, -0.23, "cloth"); // the visor
   }
-  return { group, armL, armR, legL, legR };
+  return { group, armL, armR, legL, legR, tool };
 }
 
 /** Swings arms and legs while walking; `phase` grows with the distance walked. */

@@ -32,6 +32,15 @@ export function download(name: string, data: BlobPart, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A message without a dialog that would freeze the game: a short-lived note at the top of the page. */
+function alertLess(text: string): void {
+  const note = document.createElement("div");
+  note.className = "print-note";
+  note.textContent = text;
+  document.body.append(note);
+  setTimeout(() => note.remove(), 5000);
+}
+
 export class Notebook {
   constructor(
     private readonly root: HTMLElement,
@@ -46,7 +55,46 @@ export class Notebook {
       if (action === "close") this.close();
       if (action === "csv") download(`mediciones-${scenarioId}-${variant}.csv`, measurementsCsv(field.state), "text/csv");
       if (action === "json") download(`libreta-${scenarioId}-${variant}.json`, this.serialize(), "application/json");
+      if (action === "pdf") this.print();
     });
+  }
+
+  /**
+   * The notebook on paper: a clean page with every station, its readings, notes, field tests and sketch, opened
+   * for printing. The browser's print dialog saves it as a PDF.
+   */
+  print(): void {
+    const page = this.root.querySelector(".page")?.cloneNode(true) as HTMLElement | undefined;
+    if (!page) return;
+    page.querySelector(".tools")?.remove();
+    const live = this.root.querySelectorAll<HTMLCanvasElement>("canvas.thumb");
+    page.querySelectorAll("canvas.thumb").forEach((c, i) => {
+      const img = document.createElement("img");
+      img.src = live[i]?.toDataURL("image/png") ?? "";
+      img.className = "thumb";
+      c.replaceWith(img);
+    });
+    const { state, scenario } = this.field;
+    const win = window.open("", "_blank");
+    if (!win) return void alertLess("El navegador bloqueó la ventana: permite ventanas emergentes para imprimir la libreta.");
+    win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Libreta de terreno · ${esc(scenario.manifest.title)}</title>
+      <style>
+        body { font: 14px/1.45 Georgia, "Times New Roman", serif; color: #1d1a14; margin: 24px 32px; }
+        h1 { font-size: 22px; margin: 0 0 2px; } .sub { color: #6b6253; margin: 0 0 16px; }
+        .station { border-top: 1px solid #b9ab8f; padding: 10px 0; break-inside: avoid; }
+        .printed { font: 11px sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: #8a7d65; margin-right: 6px; }
+        .printed-row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .big { font-size: 20px; }
+        .hand { font-family: "Comic Sans MS", "Segoe Print", cursive; color: #233a7a; } .faint { opacity: 0.6; }
+        .readings { font-family: ui-monospace, Menlo, monospace; color: #233a7a; }
+        img.thumb { width: 300px; border: 1px solid #c9bda4; margin-top: 6px; } .entry { margin: 4px 0; }
+        .page-top { margin-bottom: 8px; } h3 { margin: 14px 0 4px; } img { max-width: 100%; }
+        @media print { body { margin: 12mm; } }
+      </style></head><body>
+      <h1>Libreta de terreno · ${esc(scenario.manifest.title)}</h1>
+      <p class="sub">${state.mode === "free" ? "Modo libre" : `Campaña, día ${state.clock.day}`} · ${state.stations.length} estaciones · ${(state.walked / 1000).toFixed(1).replace(".", ",")} km caminados</p>
+      ${page.innerHTML}
+      <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>`);
+    win.document.close();
   }
 
   get isOpen(): boolean {
@@ -90,9 +138,9 @@ export class Notebook {
         ${iconButton("close", "Volver (N)", 'data-do="close" class="x"')}</div>
       <div class="page">
         <div class="printed-row page-top"><span class="printed">${plural(state.stations.length, "estación", "estaciones")} · ${plural(state.stations.reduce((n, s) => n + s.measurements.length, 0), "medición", "mediciones")}</span></div>
-        <div class="tools">${labelledButton("table", "Mediciones (CSV)", 'data-do="csv"', "Exportar mediciones (CSV)")}${labelledButton("download", "Libreta (JSON)", 'data-do="json"', "Exportar libreta (JSON)")}</div>
+        <div class="tools">${labelledButton("table", "Mediciones (CSV)", 'data-do="csv"', "Exportar mediciones (CSV)")}${labelledButton("download", "Libreta (JSON)", 'data-do="json"', "Exportar libreta (JSON)")}${labelledButton("notebook", "Libreta en PDF", 'data-do="pdf"', "Imprimir o guardar la libreta como PDF")}</div>
         ${samples ? `<h3>Laboratorio</h3>${samples}` : ""}
-        ${stations || '<p class="hand">Aún no has abierto ninguna estación. Acércate a un afloramiento y pulsa E.</p>'}
+        ${stations || '<p class="hand">Aún no has abierto ninguna estación. Acércate a un afloramiento y pulsa Q.</p>'}
       </div>`;
     for (const canvas of Array.from(this.root.querySelectorAll<HTMLCanvasElement>("canvas.thumb"))) {
       drawSketch(canvas, state.stations.find((s) => s.number === Number(canvas.dataset.station))!.sketch);

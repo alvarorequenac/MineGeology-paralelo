@@ -1,9 +1,14 @@
 // Walking model: how fast the student moves on screen and how much field time it costs.
 
-import { COVER, type Grid, surfaceElevation } from "../world/blocks";
+import { COVER, type Grid, groundAt, heightAt, surfaceElevation } from "../world/blocks";
 
 /** On-screen speed on flat open ground, m/s. Field time is compressed: see fieldMinutes. */
 export const SCREEN_SPEED = 14;
+/** Half the width of the walker's body, metres: how close the eye comes to the face of a block. */
+export const BODY_RADIUS = 1.1;
+const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [0.71, -0.71], [-0.71, 0.71], [-0.71, -0.71]] as const;
+/** Holding Shift runs this much faster. */
+export const RUN_FACTOR = 1.45;
 /** Flying, free mode only: horizontal and vertical speeds in m/s, and the highest it goes over the ground. */
 export const FLY_SPEED = 55;
 export const CLIMB_SPEED = 35;
@@ -51,6 +56,10 @@ export interface StepResult {
   minutes: number;
   /** Speed relative to flat open ground, as it counts for field time (1 when effort is off). */
   factor: number;
+  /** True when the ground ahead rises more than allowed and the walker could not go round it. */
+  blocked?: boolean;
+  /** The rise, in metres, that stopped the walker where it did; absent when the way was clear. */
+  rise?: number;
 }
 
 export interface Slope {
@@ -81,8 +90,23 @@ export function pace(slope: number, cover: number): number {
  * Move for `dt` seconds. `forward` and `right` are in [-1, 1]. The slope is that of the true ground in the
  * direction of travel, so the steps of the blocky surface do not matter. With `effort` off (free mode)
  * slopes and vegetation neither slow the walker nor cost time.
+ *
+ * `maxRise` is the tallest step, in metres, the walker may climb in one move. Above it the ground is a wall:
+ * the walker slides along it when one axis is clear, and stays put otherwise. Omitted (the default) the
+ * walker follows the ground as before, which is what the tests and maps of slopes use.
  */
-export function step(walker: Walker, grid: Grid, forward: number, right: number, dt: number, effort = true, speed = SCREEN_SPEED): StepResult {
+export function step(
+  walker: Walker,
+  grid: Grid,
+  forward: number,
+  right: number,
+  dt: number,
+  effort = true,
+  speed = SCREEN_SPEED,
+  maxRise = Number.POSITIVE_INFINITY,
+  /** Height of the feet, for walking in tunnels carved under the top of the ground (see groundAt). */
+  feet?: number,
+): StepResult {
   const length = Math.hypot(forward, right);
   if (length < 1e-3) return { distance: 0, minutes: 0, factor: 1 };
   const a = (walker.heading * Math.PI) / 180;
@@ -98,8 +122,52 @@ export function step(walker: Walker, grid: Grid, forward: number, right: number,
   const margin = 0.5;
   const nx = Math.min(Math.max(walker.x + dx * screen * dt, margin), grid.nx * grid.cell - margin);
   const ny = Math.min(Math.max(walker.y + dy * screen * dt, margin), grid.ny * grid.cell - margin);
-  const distance = Math.hypot(nx - walker.x, ny - walker.y);
-  walker.x = nx;
-  walker.y = ny;
-  return { distance, minutes: effort ? fieldMinutes(distance, factor) : 0, factor };
+  const ground = (x: number, y: number) => groundAt(grid, x, y, feet);
+  const current = ground(walker.x, walker.y);
+  // The body has a width: the ground under the middle and under a ring of BODY_RADIUS around it. Without it the
+  // eye could come right up to the face of a block and the camera would look through it.
+  const finite = Number.isFinite(maxRise);
+  const highest = (x: number, y: number): number => {
+    let top = ground(x, y);
+    if (!finite) return top;
+    for (const [ox, oy] of RING) top = Math.max(top, ground(x + ox * BODY_RADIUS, y + oy * BODY_RADIUS));
+    return top;
+  };
+  const here = highest(walker.x, walker.y);
+  // A move is a wall when the middle would climb too much, or the body would press into a taller face than it
+  // touches already (so a walker that starts against a face can always move away from it or along it).
+  const wall = (x: number, y: number): number | null => {
+    const mid = ground(x, y) - current;
+    if (mid > maxRise) return mid;
+    const top = highest(x, y);
+    return top - current > maxRise && top > here + 1e-6 ? top - current : null;
+  };
+  const rise = wall(nx, ny);
+  let tx = nx, ty = ny, blocked = false;
+  if (rise !== null) {
+    // A wall in the way: try each axis on its own, and slide along the clear one.
+    const okX = Math.abs(nx - walker.x) > 1e-4 && wall(nx, walker.y) === null;
+    const okY = Math.abs(ny - walker.y) > 1e-4 && wall(walker.x, ny) === null;
+    if (okX && (!okY || Math.abs(nx - walker.x) >= Math.abs(ny - walker.y))) (tx = nx), (ty = walker.y);
+    else if (okY) (tx = walker.x), (ty = ny);
+    else {
+      // Nothing clear: close in on the face as far as the body allows, so a fast step does not stop short.
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 6; i++) {
+        const mid = (lo + hi) / 2;
+        if (wall(walker.x + (nx - walker.x) * mid, walker.y + (ny - walker.y) * mid) === null) lo = mid;
+        else hi = mid;
+      }
+      (tx = walker.x + (nx - walker.x) * lo), (ty = walker.y + (ny - walker.y) * lo), (blocked = true);
+    }
+  }
+  const distance = Math.hypot(tx - walker.x, ty - walker.y);
+  walker.x = tx;
+  walker.y = ty;
+  return {
+    distance,
+    minutes: effort ? fieldMinutes(distance, factor) : 0,
+    factor,
+    ...(rise !== null ? { blocked, rise } : {}),
+  };
 }

@@ -9,6 +9,7 @@ const url = process.argv[2] ?? "http://localhost:5173/";
 const shots = process.argv[3];
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(() => { try { localStorage.setItem("geomapper:settings", JSON.stringify({ captureMouse: false })); } catch {} }); // the checks drive the view themselves
 await page.addInitScript(() => { try { if (!localStorage.getItem("geomapper:difficulty")) localStorage.setItem("geomapper:difficulty", "hard"); } catch {} }); // these checks are written for the hard level
 // The visit counter is a third-party script; the tests do not count as visits.
 await page.route(/goatcounter\.com|gc\.zgo\.at/, (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
@@ -118,7 +119,7 @@ if (shots) await page.screenshot({ path: `${shots}/3-outcrop.png` });
 
 // Work the outcrop: open the panel, use the tools, name the rock.
 await page.waitForFunction(() => !document.getElementById("work-button").hidden, null, { timeout: 5000 });
-await page.keyboard.press("KeyE");
+await page.keyboard.press("KeyQ");
 await page.waitForSelector("#field-panel:not([hidden])");
 await page.click('[data-do="lens"]');
 check((await page.textContent('[data-do="lens"]')).startsWith("Golpeando la roca"), "the hammer swings before the lens");
@@ -257,7 +258,7 @@ const pdf = await fs.readFile(`${outDir}/mapa.pdf`);
 check(pdf.subarray(0, 8).toString() === "%PDF-1.4\n" || pdf.subarray(0, 5).toString() === "%PDF-", `PDF downloaded: ${pdfDownload.suggestedFilename()}, ${(pdf.length / 1024).toFixed(0)} kB`);
 check(pdf.includes(Buffer.from("/DCTDecode")), "the PDF carries the shaded relief");
 
-await page.keyboard.press("KeyS");
+await page.keyboard.press("KeyR");
 await page.waitForSelector("#stereonet:not([hidden])");
 const stats = await page.textContent("#net-stats");
 const trueBedding = await page.evaluate(() => {

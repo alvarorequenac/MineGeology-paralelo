@@ -32,10 +32,11 @@ export function difficultyOf(state: Pick<GameState, "difficulty">): Difficulty {
 }
 
 export function parseDifficulty(text: string | null | undefined): Difficulty | null {
-  const t = (text ?? "").toLowerCase();
+  const t = (text ?? "").toLowerCase().trim();
   if (t === "easy" || t === "facil" || t === "fácil") return "easy";
   if (t === "medium" || t === "medio") return "medium";
-  if (t === "hard" || t === "dificil" || t === "difícil") return "hard";
+  // "real" was a level of its own before Experiencia Real became an option on any level: it played as hard.
+  if (t === "hard" || t === "dificil" || t === "difícil" || t === "real") return "hard";
   return null;
 }
 

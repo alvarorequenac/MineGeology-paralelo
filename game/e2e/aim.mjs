@@ -8,6 +8,7 @@ const base = process.argv[2] ?? "http://localhost:5173/";
 const shots = process.argv[3];
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await page.addInitScript(() => { try { localStorage.setItem("geomapper:settings", JSON.stringify({ captureMouse: false })); } catch {} }); // the checks drive the view themselves
 await page.addInitScript(() => { try { if (!localStorage.getItem("geomapper:difficulty")) localStorage.setItem("geomapper:difficulty", "hard"); } catch {} }); // these checks are written for the hard level
 // The visit counter is a third-party script; the tests do not count as visits.
 await page.route(/goatcounter\.com|gc\.zgo\.at/, (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
@@ -58,6 +59,12 @@ check(await page.isVisible("#work-button") && (await page.getAttribute("#work-bu
 await page.mouse.click(640, 400); // the crosshair is on the outcrop cell
 await page.waitForTimeout(80);
 check(await swinging(), "clicking the outcrop close by swings the hammer");
+// Hard rock takes several blows, and more with the wrong end of the hammer: strike until the block gives way.
+for (let i = 0; i < 6 && !(await page.evaluate(() => (window.__geomapper.state.dug ?? []).length > 0)); i++) {
+  await page.waitForTimeout(450);
+  await page.mouse.click(640, 400);
+}
+await page.waitForTimeout(80);
 const broken = await page.evaluate(() => {
   const g = window.__geomapper, [index, steps] = g.state.dug;
   const wide = g.grid.nx * 2, size = g.grid.cell / 2, bx = index % wide, by = Math.floor(index / wide);

@@ -17,6 +17,7 @@ const check = (ok, message) => {
 
 async function open(options, name) {
   const page = await browser.newPage(options);
+  await page.addInitScript(() => { try { localStorage.setItem("geomapper:settings", JSON.stringify({ captureMouse: false })); } catch {} }); // the checks drive the view themselves
   await page.route(/goatcounter\.com|gc\.zgo\.at/, (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${base}?s=quebrada-los-litres-a`);

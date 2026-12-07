@@ -7,6 +7,7 @@ import { alterationAt, alterationLines, partialDescription } from "../tools/fiel
 import { esc } from "./html";
 import { iconButton } from "./icons";
 import { LUPA_CAPTION, lupaHtml, wireLupa } from "./lupa";
+import { testsHtml, wireTests } from "../tools/fieldTests";
 import { photosHtml } from "./photos";
 
 export class RockCard {
@@ -59,11 +60,13 @@ export class RockCard {
         unit
           ? `<div class="lupa">${lupaHtml("rock-lupa")}
                <div><div class="entry"><b>Martillo y lupa</b> <small>${fault ? "un clasto de la brecha" : "descripción parcial"}</small><br>${lines.map(esc).join("<br>")}</div></div></div>
+             ${fault ? "" : testsHtml(unit)}
              ${photosHtml(unit, ["hand_sample"], this.assetUrl)}
              <p class="tip">Para describirla completa, medir estratificación, fallas o polaridad y muestrearla, busca un afloramiento de buena calidad cerca.</p>`
           : `<p>No hay roca reconocible cerca: solo suelo y fragmentos demasiado alterados.</p>`
       }`;
     this.root.hidden = false;
     if (unit) wireLupa(this.root, "rock-lupa", unit, seed, `${LUPA_CAPTION} ${fault ? "Clasto de la brecha de falla." : "Superficie meteorizada."}`, altered);
+    if (unit && !fault) wireTests(this.root, unit, () => document.dispatchEvent(new CustomEvent("fieldtest")));
   }
 }

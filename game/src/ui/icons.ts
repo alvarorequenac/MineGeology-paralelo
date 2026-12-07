@@ -2,6 +2,7 @@
 // Every icon button also carries an accessible name and a tooltip.
 
 const PATHS = {
+  backpack: '<path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><rect x="5" y="6" width="14" height="15" rx="3"/><path d="M8 13h8v4H8z"/><path d="M5 11h14"/>',
   notebook: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 3v18M12 8h4M12 12h4"/><path d="M3 7h3M3 12h3M3 17h3"/>',
   stereonet: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/><path d="M12 3c-5 4-5 14 0 18" stroke-dasharray="2 2"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="16.5" cy="14" r="1.3" fill="currentColor"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',

@@ -18,6 +18,7 @@ const check = (ok, message) => {
 async function start(mode, scenario, viewport = { width: 1280, height: 800 }) {
   const page = await browser.newPage({ viewport });
   await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem("geomapper:difficulty", "medium"); } catch {} });
+  await page.addInitScript(() => { try { localStorage.setItem("geomapper:settings", JSON.stringify({ captureMouse: false })); } catch {} }); // the checks drive the view themselves
   await page.route(/goatcounter\.com|gc\.zgo\.at/, (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

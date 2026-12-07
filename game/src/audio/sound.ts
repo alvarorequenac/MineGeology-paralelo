@@ -169,6 +169,13 @@ export class Sound {
     }
   }
 
+  /** Quiet for good: the game was closed. */
+  silence(): void {
+    const ctx = this.ctx;
+    this.ctx = null;
+    void ctx?.close().catch(() => {});
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     try {
@@ -738,35 +745,85 @@ export class Sound {
     return this.wading;
   }
 
-  /** Three blows of the hammer on rock, timed with the swing in the view (0.3 s apart, the first at 0.18 s). */
-  hammer(): void {
+  /** One blow of the hammer on rock, timed with the swing in the view (about a fifth of a second in). */
+  /** A bright little arpeggio for a badge or a new rank. */
+  chime(): void {
     if (!this.enabled) return;
     this.start();
     const ctx = this.ctx!;
-    for (let k = 0; k < 3; k++) {
-      const t = ctx.currentTime + 0.18 + k * 0.3;
-      // The crack of steel on stone: a burst of filtered noise...
+    const t0 = ctx.currentTime + 0.05;
+    [659.25, 783.99, 987.77, 1318.5].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * 0.09;
+      o.type = "triangle";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.5);
+      o.connect(g).connect(this.effects!);
+      o.start(t);
+      o.stop(t + 0.55);
+    });
+  }
+
+  /**
+   * A blow of the hammer. `resistance` (0 to 1) changes the sound with the rock: a dry, ringing crack on lava
+   * and intrusives, a dull thud on tuff and gypsum; null is soil or gravel, a soft crunch with no ring.
+   */
+  hammer(resistance: number | null = 0.6): void {
+    if (!this.enabled) return;
+    this.start();
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + 0.18;
+    // The crack of steel on stone: a burst of filtered noise...
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    const hard = resistance === null ? 0 : Math.min(1, Math.max(0, resistance));
+    band.frequency.value = (resistance === null ? 500 : 900 + 2000 * hard) + Math.random() * 400;
+    band.Q.value = resistance === null ? 0.7 : 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    src.connect(band).connect(g).connect(this.effects!);
+    src.start(t, Math.random(), 0.12);
+    // ...a short ring of the steel head, and the thud of the blow.
+    const ring = resistance === null ? 0 : Math.max(0, hard - 0.3) * 1.6;
+    for (const [f, level, decay] of [[2900, 0.12 * ring, 0.18 * (0.5 + hard)], [4300, 0.06 * ring, 0.12], [resistance === null ? 90 : 140 - 40 * (1 - hard), 0.5, 0.08 + 0.06 * (1 - hard)]] as const) {
+      if (level <= 0) continue;
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.frequency.value = f * (0.97 + Math.random() * 0.06);
+      og.gain.setValueAtTime(level, t);
+      og.gain.exponentialRampToValueAtTime(0.0005, t + decay);
+      o.connect(og).connect(this.effects!);
+      o.start(t);
+      o.stop(t + decay + 0.02);
+    }
+  }
+
+  /**
+   * One breath, out of breath: a soft rush of air in, a longer one out. `effort` from 0 to 1 makes it louder,
+   * shorter and rougher.
+   */
+  breath(effort: number): void {
+    if (!this.enabled || !this.noise) return;
+    this.start();
+    const ctx = this.ctx!, e = Math.min(Math.max(effort, 0), 1);
+    let t = ctx.currentTime + 0.02;
+    for (const [length, centre, level] of [[0.28 - e * 0.08, 900, 0.1], [0.42 - e * 0.12, 650, 0.14]] as const) {
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
       const band = ctx.createBiquadFilter();
       band.type = "bandpass";
-      band.frequency.value = 2200 + Math.random() * 600;
-      band.Q.value = 1.4;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.9, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      band.frequency.value = centre * (0.9 + Math.random() * 0.2) + e * 250;
+      band.Q.value = 0.9;
+      const g = ctx.createGain(), peak = level * (0.45 + e * 0.75);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + length * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + length);
       src.connect(band).connect(g).connect(this.effects!);
-      src.start(t, Math.random(), 0.12);
-      // ...a short ring of the steel head, and the thud of the blow.
-      for (const [f, level, decay] of [[2900, 0.12, 0.18], [4300, 0.06, 0.12], [140, 0.5, 0.08]] as const) {
-        const o = ctx.createOscillator(), og = ctx.createGain();
-        o.frequency.value = f * (0.97 + Math.random() * 0.06);
-        og.gain.setValueAtTime(level, t);
-        og.gain.exponentialRampToValueAtTime(0.0005, t + decay);
-        o.connect(og).connect(this.effects!);
-        o.start(t);
-        o.stop(t + decay + 0.02);
-      }
+      src.start(t, Math.random() * 2, length + 0.05);
+      t += length + 0.05;
     }
   }
 

@@ -79,6 +79,7 @@ export class EvalView {
     this.root.innerHTML = `${head}
       <p><span class="grade-total">${pct(g.total)}</span> <span class="tip">nota automática de práctica, sobre 100 %</span></p>
       <table class="grade-table"><tr><th>Producto</th><th>Puntaje</th><th>Detalle</th></tr>${rows}</table>
+      ${this.effort()}
       <h3>Tus unidades</h3><ul class="pairs">${pairs || "<li>No pintaste áreas en el mapa.</li>"}</ul>
       <h3>Comparación</h3>
       <div class="grade-figures">
@@ -87,6 +88,17 @@ export class EvalView {
       </div>`;
     this.drawMap(g);
     this.drawSections();
+  }
+
+  /** Experiencia Real: what the body did in the field, for the teacher. Not part of the grade. */
+  private effort(): string {
+    const { state } = this.field;
+    const body = state.survival;
+    if (!body) return "";
+    const kg = (v: number) => `${v.toFixed(1).replace(".", ",")} kg`;
+    return `<h3>Experiencia Real <small>el esfuerzo en terreno; no cuenta en la nota</small></h3>
+      <ul class="pairs"><li>${(state.walked / 1000).toFixed(1).replace(".", ",")} km caminados</li>
+      <li>${body.collected} trozo${body.collected === 1 ? "" : "s"} de roca guardado${body.collected === 1 ? "" : "s"}; mochila más pesada: ${kg(body.peakKg)}; ahora: ${kg(body.rocks.reduce((a, r) => a + r.kg, 0))}</li></ul>`;
   }
 
   private drawMap(g: Grade): void {

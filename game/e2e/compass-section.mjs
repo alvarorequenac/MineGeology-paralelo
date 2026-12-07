@@ -16,6 +16,7 @@ const check = (ok, message) => {
 
 async function start(free) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.addInitScript(() => { try { localStorage.setItem("geomapper:settings", JSON.stringify({ captureMouse: false })); } catch {} }); // the checks drive the view themselves
   await page.addInitScript(() => { try { if (!localStorage.getItem("geomapper:difficulty")) localStorage.setItem("geomapper:difficulty", "hard"); } catch {} });
   await page.route(/goatcounter\.com|gc\.zgo\.at/, (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
   page.errors = [];
@@ -104,7 +105,7 @@ check(buttons >= 1, `B opens the compass with its choices (${buttons})`);
 await page.click('[data-do="to-station"]');
 check(await page.isVisible('#field-panel [data-do="lens"]') && await page.isVisible('#field-panel [data-do="to-compass"]'), "from the compass, the full station is a tap away, and back");
 await page.keyboard.press("Escape");
-await page.keyboard.press("KeyE");
+await page.keyboard.press("KeyQ");
 await page.waitForSelector("#field-panel:not([hidden])");
 check(!(await page.isVisible("#field-panel .compass-pick")), "«Trabajar» opens the station without the compass choices");
 await page.keyboard.press("Escape");

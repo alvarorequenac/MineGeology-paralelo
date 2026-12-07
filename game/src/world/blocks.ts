@@ -67,6 +67,123 @@ export interface Grid {
   grass?: Uint8Array;
   /** Water in each cell: 0 dry, 1 a stream, 2 a river (see rivers.ts). Absent on hand-made grids. */
   river?: RiverMask;
+  /**
+   * Water that has run into broken blocks from a stream (see waterLevels): the level of its surface, in metres,
+   * by near block index (as in `dug`). Only up close; absent where no water has moved.
+   */
+  flood?: Map<number, number>;
+  /**
+   * Blocks broken out of a wall below the top of their column, where the rock is strong enough to stand over the
+   * hole: keys from carveKey (block index and level). The column above stays; the hole is a niche or a tunnel.
+   */
+  carved?: Set<number>;
+  /** Grass, flowers, shrubs and boulders drawn up close (see mesher.ts); off on hand-made grids. */
+  decor?: boolean;
+}
+
+const LEVELS = 16384, LEVEL_OFFSET = 4096;
+/** A block of a column: the near block `index` and its level, the block from level * STEP_M to (level + 1) * STEP_M. */
+export const carveKey = (index: number, level: number): number => index * LEVELS + level + LEVEL_OFFSET;
+export const carveIndex = (key: number): number => Math.floor(key / LEVELS);
+export const carveLevel = (key: number): number => (key % LEVELS) - LEVEL_OFFSET;
+/** The level of the block holding height z. */
+export const levelOf = (z: number): number => Math.floor(z / STEP_M + 1e-6);
+
+export function isCarved(grid: Grid, index: number, level: number): boolean {
+  return !!grid.carved?.has(carveKey(index, level));
+}
+
+/** Whether the point x, y (metres) at height z is inside rock or soil: under the top and not in a carved hole. */
+export function solidAt(grid: Grid, x: number, y: number, z: number): boolean {
+  if (z > heightAt(grid, x, y)) return false;
+  if (!grid.carved?.size) return true;
+  return !isCarved(grid, blockIndex(grid, x, y).index, levelOf(z));
+}
+
+/** Room for the body in a carved hole: two blocks (5 m) over the eye's 4.6 m, or open sky above the upper one. */
+function fits(grid: Grid, index: number, level: number, top: number): boolean {
+  return isCarved(grid, index, level) && ((level + 1) * STEP_M >= top - 1e-6 || isCarved(grid, index, level + 1));
+}
+
+/**
+ * The ground under a walker whose feet are at `feet`: the top of the column, or, where a tunnel was carved into it
+ * at the walker's level (or one step above), the floor of the tunnel. Without `feet`, the top.
+ */
+export function groundAt(grid: Grid, x: number, y: number, feet?: number): number {
+  const top = heightAt(grid, x, y);
+  if (feet === undefined || !grid.carved?.size || feet >= top - 0.05) return top;
+  const { index } = blockIndex(grid, x, y);
+  let level = levelOf(feet + 0.05);
+  if (!fits(grid, index, level, top)) {
+    // A tunnel one step up, as a step of the ground.
+    if (!isCarved(grid, index, level) && fits(grid, index, level + 1, top)) return (level + 1) * STEP_M;
+    return top;
+  }
+  while (level > -LEVEL_OFFSET + 1 && isCarved(grid, index, level - 1)) level--; // a hole in the floor: down to its bottom
+  return level * STEP_M;
+}
+
+/** The roof over a walker standing at `floor` in a tunnel, or Infinity in the open. */
+export function ceilingAt(grid: Grid, x: number, y: number, floor: number): number {
+  const top = heightAt(grid, x, y);
+  if (!grid.carved?.size || floor >= top - 0.05) return Number.POSITIVE_INFINITY;
+  const { index } = blockIndex(grid, x, y);
+  let level = levelOf(floor + 0.05);
+  while (isCarved(grid, index, level)) level++;
+  return level * STEP_M >= top - 1e-6 ? Number.POSITIVE_INFINITY : level * STEP_M;
+}
+
+/**
+ * Where the water of the streams goes when blocks are broken next to them, as in a block game: a broken block
+ * beside water lower than its surface fills up, and the water runs on along a trench, downhill too, never
+ * higher than the ground the block had before it was broken (above that it would spill out). Only broken
+ * blocks are looked at, so it costs nothing until the student digs by a stream. Returns the level of the water
+ * in each flooded block, by near block index.
+ */
+export function waterLevels(grid: Grid): Map<number, number> {
+  const out = new Map<number, number>();
+  const dug = grid.dug, river = grid.river;
+  if (!dug || !river) return out;
+  const wide = grid.nx * SUB, tall = grid.ny * SUB;
+  const holes: number[] = [];
+  for (let i = 0; i < dug.length; i++) if (dug[i]) holes.push(i);
+  if (!holes.length) return out;
+  const isHole = new Set(holes);
+  const inRiver = (b: number) => river[Math.floor((b % wide) / SUB) + grid.nx * Math.floor(Math.floor(b / wide) / SUB)]! > 0;
+  const height = (b: number) => blockHeight(grid, b % wide, Math.floor(b / wide), SUB);
+  const level = (b: number): number | undefined => (inRiver(b) && !isHole.has(b) ? height(b) : out.get(b));
+  // Spread from the water: each pass lets it run one block further; it stops when nothing changes.
+  let changed = true;
+  for (let pass = 0; changed && pass <= holes.length; pass++) {
+    changed = false;
+    for (const b of holes) {
+      const bx = b % wide, by = Math.floor(b / wide);
+      const bed = height(b);
+      // Water stands no higher than the ground the block had, nor than the lowest dry ground beside it: above
+      // that it would spill over, so a pool never hangs over a lower bank.
+      let brim = bed + dug[b]! * STEP_M;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = bx + dx, ny = by + dy;
+        if (nx < 0 || ny < 0 || nx >= wide || ny >= tall) continue;
+        const n = nx + wide * ny;
+        if (!isHole.has(n) && !inRiver(n)) brim = Math.min(brim, height(n));
+      }
+      if (brim <= bed + 0.05) continue; // it spills out over a lower bank: no pool
+      let best = out.get(b) ?? -Infinity;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = bx + dx, ny = by + dy;
+        if (nx < 0 || ny < 0 || nx >= wide || ny >= tall) continue;
+        const from = level(nx + wide * ny);
+        if (from === undefined || from <= bed + 0.05) continue;
+        best = Math.max(best, Math.min(from, brim));
+      }
+      if (best > (out.get(b) ?? -Infinity) + 1e-6) {
+        out.set(b, best);
+        changed = true;
+      }
+    }
+  }
+  return out;
 }
 
 /** How many steps deep one block can be broken down where the grid does not know the model's base. */
@@ -191,6 +308,7 @@ export function buildGrid(scenario: Scenario): Grid {
     coverColours,
     dirtColour: ENVIRONMENT_LOOK[scenario.manifest.environment ?? "temperate"].dirt,
     environment,
+    decor: true,
     base: scenario.manifest.grid.origin.elevation,
     river: riverMask({ nx, ny, cell: cell_size_m.x, elevation, environment }),
   };

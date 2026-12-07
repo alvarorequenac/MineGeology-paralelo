@@ -63,11 +63,26 @@ function appIcons(): Plugin {
   };
 }
 
+// "Cerrar el juego" in the Esc menu: when the game runs from "Jugar MineGeology.bat", the local server stops too,
+// so the black window closes. Only the dev server answers it; a published game has nothing to stop.
+function quitServer(): Plugin {
+  return {
+    name: "quit-server",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== "POST" || !(req.url ?? "").split("?")[0].endsWith("/__cerrar")) return next();
+        res.end("ok");
+        setTimeout(() => void server.close().finally(() => process.exit(0)), 300);
+      });
+    },
+  };
+}
+
 // The baked scenarios (public parts only) are served as static files next to the game.
 export default defineConfig({
   base: "./",
   publicDir: "../baked",
-  plugins: [appIcons()],
+  plugins: [appIcons(), quitServer()],
   worker: { format: "es" },
   build: { outDir: "dist", target: "es2022" },
   server: { fs: { allow: [".."] } },

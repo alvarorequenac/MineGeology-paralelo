@@ -16,7 +16,8 @@ const KEYS: Record<Dir, string[]> = {
   left: ["KeyA", "ArrowLeft"],
   right: ["KeyD", "ArrowRight"],
   up: ["Space"],
-  down: ["ShiftLeft", "ShiftRight"],
+  // Descending in flight moved off Shift, which now runs, and off Ctrl, which the browser keeps for itself.
+  down: ["KeyX"],
 };
 /** Degrees per second at full stick. */
 const STICK_TURN = 110, STICK_TILT = 70;
@@ -30,7 +31,18 @@ export class Controls {
   private touchLook: { id: number; x: number; y: number } | null = null;
   /** Recent mouse or touch look, for the stick's knob to follow. */
   private echo = { x: 0, y: 0 };
-  /** Called for single key presses that are commands (M, E, N, S, F, P, C, Escape), never while typing in a field. */
+  /** A press of Space since the last call, for a jump on foot. */
+  private jumpQueued = false;
+  /** The left button held down with the mouse captured: the hammer keeps striking. */
+  private holding = false;
+  private wasLocked = false;
+  /** Settings (see state/settings.ts): mouse look speed, inverted vertical, and capture on click. */
+  sensitivity = 1;
+  invertY = false;
+  captureMouse = true;
+  /** Called when the captured mouse is let go: by Esc in the browser, or by the game. */
+  onUnlock: () => void = () => {};
+  /** Called for single key presses that are commands (M, E, N, R, Q, F, P, C, Escape), never while typing in a field. */
   onCommand: (code: string) => void = () => {};
   /**
    * Whether the mouse may be captured now. Never while a panel or a screen is open: a captured mouse sends every
@@ -62,12 +74,15 @@ export class Controls {
     window.addEventListener("keydown", (e) => {
       const typing = isTyping(e.target);
       if (typing && e.code !== "Escape") return;
-      if (!e.repeat && ["KeyM", "KeyE", "KeyB", "KeyN", "KeyS", "KeyF", "KeyP", "KeyC", "KeyG", "KeyK", "KeyV", "KeyL", "KeyZ", "Escape"].includes(e.code)) this.onCommand(e.code);
-      if (e.code === "Space") e.preventDefault(); // Space climbs; it must not scroll or press a button
+      if (!e.repeat && ["KeyM", "KeyE", "KeyB", "KeyN", "KeyR", "KeyQ", "KeyI", "KeyH", "KeyT", "KeyF", "KeyP", "KeyC", "KeyG", "KeyK", "KeyV", "KeyL", "KeyZ", "Escape"].includes(e.code)) this.onCommand(e.code);
+      if (e.code === "Space") {
+        e.preventDefault(); // Space jumps on foot and climbs in flight; it must not scroll or press a button
+        if (!e.repeat && !typing) this.jumpQueued = true;
+      }
       if (!typing) this.keys.add(e.code);
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-    window.addEventListener("blur", () => (this.keys.clear(), this.held.clear(), (this.stick = null)));
+    window.addEventListener("blur", () => (this.keys.clear(), this.held.clear(), (this.stick = null), (this.jumpQueued = false)));
     document.addEventListener("mousemove", (e) => {
       if (document.pointerLockElement === canvas) {
         this.lookX += e.movementX;
@@ -87,20 +102,30 @@ export class Controls {
       d.y = e.clientY;
     });
     canvas.addEventListener("mousedown", (e) => {
-      if (document.pointerLockElement === canvas) return;
+      if (document.pointerLockElement === canvas) {
+        // Captured: the left button strikes at the crosshair, and holding it keeps striking (see striking).
+        if (e.button === 0) {
+          this.holding = true;
+          this.onTap(window.innerWidth / 2, window.innerHeight / 2, "locked");
+        }
+        return;
+      }
       this.drag = { x: e.clientX, y: e.clientY, moved: false };
       this.dragged = false;
     });
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.holding = false;
       if (!this.drag) return;
       this.dragged = this.drag.moved;
       this.drag = null;
       canvas.style.cursor = "";
     });
     canvas.addEventListener("click", (e) => {
-      if (document.pointerLockElement === canvas) return void this.onTap(window.innerWidth / 2, window.innerHeight / 2, "locked");
+      if (document.pointerLockElement === canvas) return; // the blow was struck on mousedown
       // The end of a drag that turned the view is not a click on the rock.
       if (this.dragged) return void (this.dragged = false);
+      // As in desktop block games: the first click captures the mouse, and from then on it turns the view.
+      if (this.captureMouse && !matchMedia("(pointer: coarse)").matches && this.allowLock()) return this.lock();
       this.onTap(e.clientX, e.clientY, "mouse");
     });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -111,7 +136,14 @@ export class Controls {
     }, { passive: false });
     // If the browser grants the capture late, after a panel has opened, it is given back at once.
     document.addEventListener("pointerlockchange", () => {
-      if (document.pointerLockElement === canvas && !this.allowLock()) document.exitPointerLock?.();
+      if (document.pointerLockElement !== canvas) {
+        this.holding = false;
+        if (this.wasLocked) this.onUnlock();
+        this.wasLocked = false;
+        return;
+      }
+      this.wasLocked = true;
+      if (!this.allowLock()) document.exitPointerLock?.();
     });
     canvas.addEventListener("touchstart", (e) => this.touch(e), { passive: false });
     canvas.addEventListener("touchmove", (e) => this.touch(e), { passive: false });
@@ -246,9 +278,27 @@ export class Controls {
     return (this.pressed("up") ? 1 : 0) - (this.pressed("down") ? 1 : 0);
   }
 
+  /** True while Shift is held: the student runs. */
+  running(): boolean {
+    return this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+  }
+
+  /** True while the left button is held with the mouse captured. */
+  striking(): boolean {
+    return this.holding && document.pointerLockElement === this.canvas;
+  }
+
+  /** A press of Space since the last call, for a jump on foot. Clears the request. */
+  takeJump(): boolean {
+    const asked = this.jumpQueued;
+    this.jumpQueued = false;
+    return asked;
+  }
+
   /** How far to turn the view since the last call, in degrees, from the mouse, a finger or the stick. */
   look(dt: number): { heading: number; pitch: number } {
-    const out = { heading: this.lookX * 0.12, pitch: -this.lookY * 0.12 };
+    const k = 0.12 * this.sensitivity;
+    const out = { heading: this.lookX * k, pitch: -this.lookY * k * (this.invertY ? -1 : 1) };
     if (this.stick) {
       out.heading += this.stick.dx * STICK_TURN * dt;
       out.pitch -= this.stick.dy * STICK_TILT * dt;

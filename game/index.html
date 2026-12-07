@@ -21,17 +21,37 @@
         <div class="panel" id="coords"></div>
         <div class="panel" id="slope"></div>
         <canvas class="panel" id="minimap" role="button" aria-label="Minimapa: tócalo para abrir el mapa (M)" title="Abrir el mapa (M)"></canvas>
+        <button class="panel" id="lupa-button" type="button" data-icon="lens" data-caption="Ver con lupa (Q)" aria-label="Ver con lupa (Q)" title="Ver con lupa (Q)" hidden></button>
       </div>
       <div class="panel" id="compass"></div>
+      <div class="panel" id="rank" title="Puntos de terreno y rango: suben con cada estación, medida, muestra, bloque y kilómetro"></div>
+      <div class="panel" id="mission-hint" title="La misión en curso: Esc, Misiones, para ver todas"></div>
+      <div id="badge" role="status" aria-live="polite" hidden></div>
+      <div id="find-card" class="panel" role="status" aria-live="polite" hidden></div>
       <div class="panel" id="prompt" hidden></div>
-      <button class="panel" id="work-button" type="button" data-icon="hammer" data-caption="Trabajar" aria-label="Trabajar en el afloramiento (E)" title="Trabajar en el afloramiento (E)" hidden></button>
-      <button class="panel" id="lupa-button" type="button" data-icon="lens" data-caption="Ver con lupa" aria-label="Ver con lupa (E)" title="Ver con lupa (E)" hidden></button>
+      <button class="panel" id="work-button" type="button" data-icon="hammer" data-caption="Trabajar (Q)" aria-label="Trabajar en el afloramiento (Q)" title="Trabajar en el afloramiento (Q)" hidden></button>
+      <button class="panel" id="tool-button" type="button" aria-label="Cambiar entre picota y martillo (E)" title="Cambiar entre picota y martillo (E)"></button>
+      <div class="panel" id="body-bars" hidden>
+        <div class="bar" id="stamina-bar" title="Stamina: se gasta al correr (Mayúsculas)"><span class="bar-label">Stamina</span><span class="bar-track"><span class="bar-fill"></span></span></div>
+        <div class="bar" id="fatigue-bar" title="Cansancio: sube al correr, al subir pendientes y al martillar; baja al descansar"><span class="bar-label">Cansancio</span><span class="bar-track"><span class="bar-fill"></span></span></div>
+        <div class="bar" id="water-bar" title="Agua: baja con el esfuerzo; se llena parándote en un estero"><span class="bar-label">Agua</span><span class="bar-track"><span class="bar-fill"></span></span></div>
+        <div class="bar" id="food-bar" title="Energía: baja con el esfuerzo; come una colación (H)"><span class="bar-label">Energía</span><span class="bar-track"><span class="bar-fill"></span></span></div>
+        <div class="bar" id="heat-bar" title="Calor: sube al sol sin gorro ni agua; a la sombra o sentado baja. Al llenarse, insolación" hidden><span class="bar-label">Calor</span><span class="bar-track"><span class="bar-fill"></span></span></div>
+        <div id="weather-chip" title="El tiempo de ahora" hidden></div>
+        <div class="body-actions">
+          <button type="button" id="eat-button" aria-label="Comer una colación (H)" title="Comer una colación (H)"></button>
+          <button type="button" id="rest-button" aria-label="Sentarse a descansar (T)" title="Sentarse a descansar (T): gasta tiempo del día">Descansar<kbd>T</kbd></button>
+        </div>
+        <button type="button" id="pack-button" aria-label="Mochila (I): las rocas que llevas y su peso" title="Mochila (I): las rocas que llevas y su peso"></button>
+      </div>
+      <div class="sheet" id="pack" hidden></div>
+      <div id="gear" hidden></div>
       <div id="hud-buttons" role="toolbar" aria-label="Herramientas">
         <button class="panel icon-btn" id="notebook-button" type="button" data-icon="notebook" aria-label="Libreta (N)" title="Libreta (N)"></button>
         <button class="panel icon-btn" id="compass-button" type="button" data-icon="compass" aria-label="Brújula: medir estratificación o fallas (B)" title="Brújula: medir estratificación o fallas (B)"></button>
         <button class="panel icon-btn" id="spyglass-button" type="button" data-icon="spyglass" aria-label="Catalejo: mirar de cerca lo lejano (Z)" title="Catalejo: mirar de cerca lo lejano (Z)"></button>
         <button class="panel icon-btn" id="map-button" type="button" data-icon="map" aria-label="Mapa (M)" title="Mapa (M)"></button>
-        <button class="panel icon-btn" id="net-button" type="button" data-icon="stereonet" aria-label="Red estereográfica (S)" title="Red estereográfica (S)"></button>
+        <button class="panel icon-btn" id="net-button" type="button" data-icon="stereonet" aria-label="Red estereográfica (R)" title="Red estereográfica (R)"></button>
         <button class="panel icon-btn" id="section-button" type="button" data-icon="section" aria-label="Perfil (P)" title="Perfil (P)"></button>
         <button class="panel icon-btn" id="column-button" type="button" data-icon="column" aria-label="Columna e historia (C)" title="Columna e historia (C)"></button>
         <button class="panel icon-btn" id="drill-button" type="button" data-icon="drill" aria-label="Sondajes (K)" title="Sondajes (K)"></button>
@@ -59,7 +79,7 @@
       </div>
       <div id="pad-fly" class="pad" aria-label="Altura de vuelo" hidden>
         <button type="button" data-dir="up" data-icon="climb" aria-label="Subir (Espacio)" title="Subir (Espacio)"></button>
-        <button type="button" data-dir="down" data-icon="descend" aria-label="Bajar (Mayúsculas)" title="Bajar (Mayúsculas)"></button>
+        <button type="button" data-dir="down" data-icon="descend" aria-label="Bajar (X)" title="Bajar (X)"></button>
       </div>
       <div id="pad-look" class="pad" aria-label="Mirar">
         <div class="ring"><div class="knob"></div></div>
@@ -82,6 +102,8 @@
       <div id="overlay-box">
         <div id="overlay-logo"></div>
         <h1 id="overlay-title"></h1>
+        <p id="overlay-motto"></p>
+        <p id="overlay-fact"></p>
         <p id="overlay-text">Cargando el escenario…</p>
         <div id="overlay-list" hidden></div>
         <div id="overlay-difficulty" hidden></div>
@@ -89,9 +111,9 @@
         <button id="overlay-second" type="button" hidden></button>
         <div id="overlay-help" hidden>
           <p class="keys-help">
-            Caminar: W A S D, flechas o la cruz de abajo a la izquierda · Mirar: arrastra el paisaje con el ratón o usa el mando de abajo a la derecha · Acercar y alejar la vista: rueda del ratón<br />
-            Martillar: clic sobre la roca cercana, luego «Ver con lupa» (E) · Trabajar en un afloramiento: E · Brújula: B · Catalejo: Z · Libreta: N · Mapa: M · Red estereográfica: S · Perfil: P · Columna e historia: C · Sondajes: K · Modelo 3D: G<br />
-            En modo libre, F para volar: Espacio sube y Mayúsculas baja · V: verte desde atrás · L: capturar el ratón para mirar moviéndolo (L o Esc lo suelta) · Esc: pausa
+            Caminar: W A S D o flechas · Correr: mantén Mayúsculas · Saltar: Espacio · Mirar: haz clic en el paisaje y mueve el mouse, como en Minecraft (Esc lo suelta y abre el menú) · Acercar y alejar la vista: rueda del mouse<br />
+            Martillar: clic sobre la roca cercana (mantén apretado para seguir picando), luego «Ver con lupa» (Q) · Cambiar entre picota (roca blanda y suelo) y martillo (roca dura): E · Trabajar en un afloramiento o mirar la roca suelta: Q · Brújula: B · Catalejo: Z · Libreta: N · Mapa: M · Red estereográfica: R · Perfil: P · Columna e historia: C · Sondajes: K · Modelo 3D: G<br />
+            En modo libre, F para volar: Espacio sube y X baja · V: verte desde atrás · Experiencia Real: I mochila, H comer, T descansar · L: soltar el mouse sin abrir el menú · Esc: menú (partidas guardadas, configuración, volver al inicio, cerrar el juego)
           </p>
           <p class="touch-help">
             Camina con la cruz de la izquierda y mira arrastrando el círculo de la derecha (o con un dedo sobre el paisaje). Acerca o aleja la vista con dos dedos.
@@ -101,8 +123,11 @@
         <p id="overlay-avatar-row" hidden><button id="overlay-avatar" type="button" data-icon="person" data-caption="Tu geólog@"></button></p>
         <p id="overlay-music-row" hidden><label>Música de fondo <select id="overlay-music"></select></label></p>
         <p id="overlay-change" hidden><a href="./">Cambiar de escenario</a></p>
+        <p id="overlay-teacher"><a href="?profesor=1">Modo profesor: revisar las partidas de los alumnos</a></p>
       </div>
     </div>
+    <div id="game-menu" hidden></div>
+    <div id="teacher" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

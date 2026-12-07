@@ -33,6 +33,7 @@ import { drawCompass, drawNetReading } from "./compassDial";
 import { iconButton, labelledButton } from "./icons";
 import { capture, esc, when } from "./html";
 import { LUPA_CAPTION, lupaHtml, wireLupa } from "./lupa";
+import { type FieldTest, TEST_NAMES, fieldTest, testsHtml, wireTests } from "../tools/fieldTests";
 import { photosHtml } from "./photos";
 import { SENSE_NAMES, kinematicSvg, sketchView } from "./kinematicSketch";
 
@@ -60,6 +61,8 @@ export function noteHtml(n: Note): string {
 }
 
 export class FieldPanel {
+  /** Field tests done at each outcrop on this visit. */
+  private readonly tests = new Map<string, FieldTest[]>();
   /** The map unit of this station: the dot of the station takes its colour on the map and in the field. */
   private unitHtml(station: Station): string {
     const units = this.field.state.map.units;
@@ -373,7 +376,7 @@ export class FieldPanel {
         ${labelledButton("kinematics", `Indicadores cinemáticos${this.cost(COST.kinematics)}`, 'data-do="kinematics"', "Buscar indicadores cinemáticos")}` : ""}
       </div>
       ${this.kinematicHtml(outcrop, station)}
-      ${lens && unit && !this.hammering ? `<div class="lupa">${lupaHtml("lupa")}<div>${noteHtml(lens)}</div></div>${photosHtml(unit, ["hand_sample", "outcrop"], field.assetUrl)}` : ""}
+      ${lens && unit && !this.hammering ? `<div class="lupa">${lupaHtml("lupa")}<div>${noteHtml(lens)}</div></div>${testsHtml(unit, this.tests.get(outcrop.id) ?? [])}${photosHtml(unit, ["hand_sample", "outcrop"], field.assetUrl)}` : ""}
       <h3>Muestra <small>${left === Infinity ? "sin límite" : `quedan ${left}`}</small></h3>
       ${
         targets.length && left > 0
@@ -396,6 +399,16 @@ export class FieldPanel {
     drawSketch(this.root.querySelector<HTMLCanvasElement>("#station-sketch")!, station.sketch);
     this.drawInstruments(station);
     if (unit) wireLupa(this.root, "lupa", unit, outcrop.id, LUPA_CAPTION, alterationAt(this.field.scenario, outcrop));
+    if (unit)
+      wireTests(this.root, unit, (test) => {
+        const done = this.tests.get(outcrop.id) ?? [];
+        this.tests.set(outcrop.id, [...done, test]);
+        // The result goes into the notebook, as a geologist writes it down at the outcrop.
+        station.text = `${station.text.trim()}${station.text.trim() ? "\n" : ""}${TEST_NAMES[test]}: ${fieldTest(unit, test)}`;
+        const notes = this.root.querySelector<HTMLTextAreaElement>("#station-text");
+        if (notes) notes.value = station.text;
+        document.dispatchEvent(new CustomEvent("fieldtest"));
+      });
     // Only the field the student was typing in gets the focus back: opening the compass must not pop up a keyboard.
     if (focus) this.root.querySelector<HTMLElement>(`#${focus}`)?.focus();
   }
